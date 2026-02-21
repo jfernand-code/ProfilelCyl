@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Irradiance Profile in Cylindrical PBRs</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #1a1a1a; color: #eee; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+        .container { background: #2d2d2d; padding: 25px; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); max-width: 950px; width: 100%; border: 1px solid #444; }
+        .layout { display: flex; gap: 30px; flex-wrap: wrap; }
+        .controls { flex: 1; min-width: 280px; }
+        .canvas-container { flex: 2; position: relative; background: #000; border-radius: 10px; overflow: hidden; display: flex; justify-content: center; border: 2px solid #333; }
+        h2 { color: #4CAF50; margin-top: 0; font-weight: 300; }
+        .input-group { margin-bottom: 15px; }
+        label { display: block; font-size: 0.9em; margin-bottom: 5px; color: #bbb; }
+        input { width: 100%; padding: 8px; border-radius: 5px; border: 1px solid #444; background: #3d3d3d; color: #fff; box-sizing: border-box; }
+        .legend { margin-top: 20px; display: flex; align-items: center; gap: 10px; font-size: 0.8em; }
+        .gradient-bar { width: 150px; height: 15px; background: linear-gradient(to right, #000, #004400, #00ff00, #ffff00); border-radius: 3px; }
+        
+        .attribution { margin-top: 25px; padding-top: 15px; border-top: 1px solid #444; width: 100%; text-align: center; font-size: 0.85em; color: #888; line-height: 1.5; }
+        .attribution strong { color: #4CAF50; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Irradiance Profile in Cylindrical PBRs</h2>
+    <div class="layout">
+        <div class="controls">
+            <div class="input-group">
+                <label>Io - Incident Irradiance (µmol·m⁻²·s⁻¹)</label>
+                <input type="number" id="io" value="1000" oninput="draw()">
+            </div>
+            <div class="input-group">
+                <label>R - Cylinder Radius (m)</label>
+                <input type="number" id="r" value="0.1" step="0.01" oninput="draw()">
+            </div>
+            <div class="input-group">
+                <label>Cb - Biomass Conc. (g/m³)</label>
+                <input type="number" id="cb" value="500" oninput="draw()">
+            </div>
+            <div class="input-group">
+                <label>ka - Extinction Coeff. (m²/g)</label>
+                <input type="number" id="ka" value="0.2" step="0.01" oninput="draw()">
+            </div>
+            <div class="input-group">
+                <label>α - Incidence Angle (°)</label>
+                <input type="range" id="alpha" min="-85" max="85" value="25" oninput="draw()">
+                <span id="alphaVal" style="color:#4CAF50">25°</span>
+            </div>
+            <div class="legend">
+                <span>Dark</span>
+                <div class="gradient-bar"></div>
+                <span>Light</span>
+            </div>
+        </div>
+
+        <div class="canvas-container">
+            <canvas id="canvas" width="550" height="550"></canvas>
+        </div>
+    </div>
+
+    <div class="attribution">
+        Designed by <strong>Jose María Fernández Sevilla - UAL</strong> | Assisted by <strong>Google Gemini</strong><br>
+        <em>© 2024. This code is free to use and adapt for non-commercial purposes provided that authorship is attributed. 
+        Commercial appropriation is strictly prohibited.</em>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    function getColor(intensity, io) {
+        let ratio = intensity / io;
+        if (ratio < 0.1) return `rgb(0, ${Math.floor(ratio * 10 * 50)}, 0)`;
+        if (ratio < 0.5) return `rgb(0, ${Math.floor(50 + (ratio - 0.1) * 2.5 * 205)}, 0)`;
+        return `rgb(${Math.floor((ratio - 0.5) * 2 * 255)}, 255, 0)`;
+    }
+
+    function draw() {
+        const Io = parseFloat(document.getElementById('io').value);
+        const R = parseFloat(document.getElementById('r').value);
+        const Cb = parseFloat(document.getElementById('cb').value);
+        const ka = parseFloat(document.getElementById('ka').value);
+        const alphaDeg = parseFloat(document.getElementById('alpha').value);
+        const alphaRad = alphaDeg * Math.PI / 180;
+        document.getElementById('alphaVal').innerText = alphaDeg + "°";
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Ajustes de posicionamiento
+        const centerX = 200;
+        const centerY = 320;
+        const scale = 160 / R; 
+        const offsetPerspX = 140; // Perspectiva más dramática
+        const offsetPerspY = -100;
+
+        // 1. Sun and Rays
+        const sunX = centerX + Math.sin(alphaRad) * 220;
+        const sunY = centerY - Math.cos(alphaRad) * 220;
+        
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, 18, 0, Math.PI * 2);
+        ctx.fillStyle = "#FFD700";
+        ctx.shadowBlur = 25;
+        ctx.shadowColor = "yellow";
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // Realistic rays
+        ctx.strokeStyle = "rgba(255, 215, 0, 0.25)";
+        ctx.lineWidth = 1;
+        for(let i = -8; i <= 8; i++) {
+            ctx.beginPath();
+            ctx.moveTo(sunX + i*12, sunY);
+            ctx.lineTo(centerX + i*25 + Math.sin(alphaRad)*120, centerY - Math.cos(alphaRad)*120);
+            ctx.stroke();
+        }
+
+        // 2. Cylinder Perspective (The body)
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#444";
+        // Rear ellipse
+        ctx.beginPath();
+        ctx.ellipse(centerX + offsetPerspX, centerY + offsetPerspY, R * scale, R * scale * 0.7, -0.2, 0, Math.PI * 2);
+        ctx.stroke();
+        
+        // Connecting lines (The tube walls)
+        ctx.beginPath();
+        ctx.moveTo(centerX - R*scale, centerY);
+        ctx.lineTo(centerX - R*scale + offsetPerspX, centerY + offsetPerspY);
+        ctx.moveTo(centerX + R*scale, centerY);
+        ctx.lineTo(centerX + R*scale + offsetPerspX, centerY + offsetPerspY);
+        ctx.stroke();
+
+        // 3. Irradiance Heatmap (Front cross-section)
+        const resolution = 2; 
+        for (let ix = -R * scale; ix < R * scale; ix += resolution) {
+            for (let iy = -R * scale; iy < R * scale; iy += resolution) {
+                let x = ix / scale;
+                let y = -iy / scale; 
+
+                if (x*x + y*y <= R*R) {
+                    let d = (Math.sqrt(R*R - x*x) - y) / Math.cos(alphaRad);
+                    let Ip = Io * Math.exp(-ka * Cb * d);
+
+                    ctx.fillStyle = getColor(Ip, Io);
+                    ctx.fillRect(centerX + ix, centerY + iy, resolution, resolution);
+                }
+            }
+        }
+
+        // 4. Thick Glass Wall
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, R * scale, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255,255,255,0.8)";
+        ctx.lineWidth = 5; // Pared gruesa
+        ctx.stroke();
+        
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, R * scale + 5, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255,255,255,0.2)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // 5. Key Points and Ip values
+        const points = [
+            { x: 0, y: 0, label: "(0,0)" },
+            { x: 0, y: -R, label: "(0,-R)" },
+            { x: R/1.5, y: 0, label: "(2R/3,0)" },
+            { x: 0, y: R/1.5, label: "(0,2R/3)" }
+        ];
+
+        ctx.fillStyle = "white";
+        ctx.font = "bold 11px Arial";
+        points.forEach(p => {
+            let px = centerX + p.x * scale;
+            let py = centerY - p.y * scale; 
+            
+            let d = (Math.sqrt(R*R - p.x*p.x) - p.y) / Math.cos(alphaRad);
+            let val = Io * Math.exp(-ka * Cb * d);
+
+            ctx.beginPath();
+            ctx.arc(px, py, 4, 0, Math.PI*2);
+            ctx.fillStyle = "#FFD700";
+            ctx.fill();
+            ctx.strokeStyle = "black";
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            
+            ctx.fillStyle = "white";
+            ctx.fillText(`${p.label}: Ip=${Math.round(val)}`, px + 8, py - 5);
+        });
+    }
+
+    draw();
+</script>
+
+</body>
+</html>
